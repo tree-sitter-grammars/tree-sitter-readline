@@ -1,0 +1,324 @@
+// readline grammar for tree-sitter (native DSL).
+// Translated from grammar.js.
+
+let NEWLINE: rule_t = regexp(r"\r?\n")
+let WHITE_SPACE: rule_t = regexp(r"[ \t\f\v]")
+let ANYTHING: rule_t = regexp(r"[^\r\n]+")
+let ANYTHING_STARTING_NON_WHITESPACE: rule_t = regexp(r"\S[^\r\n]*")
+
+// ERROR_ALIAS($) factory inlined inline at each call site.
+
+grammar {
+    language: "readline",
+    extras: [],
+}
+
+rule source { repeat(_statement) }
+
+rule _statement {
+    choice(
+        seq(repeat(WHITE_SPACE), conditional_construct, NEWLINE),
+        seq(repeat(WHITE_SPACE), include_directive, NEWLINE),
+        seq(repeat(WHITE_SPACE), comment, NEWLINE),
+        seq(repeat(WHITE_SPACE), variable_setting, repeat(WHITE_SPACE), NEWLINE),
+        seq(repeat(WHITE_SPACE), key_binding, repeat(WHITE_SPACE), NEWLINE),
+        seq(repeat(WHITE_SPACE), NEWLINE),
+    )
+}
+
+rule comment { seq(regexp(r"#"), optional(ANYTHING)) }
+
+rule conditional_construct {
+    seq(
+        alias(regexp(r"\$if", "i"), "$if"),
+        test,
+        NEWLINE,
+        alias(repeat(_statement), consequence),
+        optional(seq(
+            repeat(WHITE_SPACE),
+            alias(regexp(r"\$else", "i"), "$else"),
+            repeat(WHITE_SPACE),
+            NEWLINE,
+            alias(repeat(_statement), alternative),
+        )),
+        _endif,
+    )
+}
+
+rule _endif {
+    seq(
+        repeat(WHITE_SPACE),
+        alias(regexp(r"\$endif", "i"), "$endif"),
+        repeat(WHITE_SPACE),
+    )
+}
+
+rule test {
+    seq(
+        repeat1(WHITE_SPACE),
+        choice(_mode_test, _term_test, _version_test, _application_test, _variable_test),
+        repeat(WHITE_SPACE),
+    )
+}
+
+rule _mode_test {
+    seq(alias(regexp(r"mode", "i"), "mode"), "=", edit_mode_value)
+}
+
+rule _term_test {
+    seq(alias(regexp(r"term", "i"), "term"), "=", alias(regexp(r"\S+"), term_name))
+}
+
+rule _version_test {
+    seq(
+        alias(regexp(r"version", "i"), "version"),
+        repeat1(WHITE_SPACE),
+        choice("=", "==", ">=", "<=", "!=", ">", "<"),
+        repeat1(WHITE_SPACE),
+        alias(regexp(r"\d+\.?\d*"), version_number),
+    )
+}
+
+rule _application_test {
+    alias(token(prec(-1, regexp(r"\S+"))), application_name)
+}
+
+rule _variable_test {
+    seq(choice(
+        seq(bool_variable, repeat1(WHITE_SPACE), choice("=", "==", "!="), repeat(WHITE_SPACE), bool_value),
+        seq(bell_variable, repeat1(WHITE_SPACE), choice("=", "==", "!="), repeat(WHITE_SPACE), bell_value),
+        seq(string_variable, repeat1(WHITE_SPACE), choice("=", "==", "!="), repeat(WHITE_SPACE), string_value),
+        seq(number_variable, repeat1(WHITE_SPACE), choice("=", "==", "!="), repeat(WHITE_SPACE), number_value),
+        seq(edit_mode_variable, repeat1(WHITE_SPACE), choice("=", "==", "!="), repeat(WHITE_SPACE), edit_mode_value),
+        seq(keymap_variable, repeat1(WHITE_SPACE), choice("=", "==", "!="), repeat(WHITE_SPACE), keymap_value),
+    ))
+}
+
+rule include_directive {
+    seq(
+        alias(regexp(r"\$include", "i"), "$include"),
+        choice(
+            repeat(WHITE_SPACE),
+            seq(repeat1(WHITE_SPACE), alias(ANYTHING_STARTING_NON_WHITESPACE, file_path)),
+        ),
+    )
+}
+
+rule variable_setting {
+    seq(
+        alias(regexp(r"set", "i"), "set"),
+        repeat1(WHITE_SPACE),
+        choice(
+            _bool_assignment, _bell_assignment, _string_assignment,
+            _number_assignment, _edit_mode_assignment, _keymap_assignment,
+        ),
+    )
+}
+
+rule _bool_assignment {
+    prec_right(0, seq(
+        bool_variable,
+        choice(repeat(WHITE_SPACE), seq(repeat1(WHITE_SPACE), bool_value)),
+    ))
+}
+
+rule _bell_assignment {
+    prec_right(0, seq(
+        bell_variable,
+        choice(repeat(WHITE_SPACE), seq(repeat1(WHITE_SPACE), bell_value)),
+    ))
+}
+
+rule _string_assignment {
+    prec_right(0, seq(
+        string_variable,
+        choice(repeat(WHITE_SPACE), seq(repeat1(WHITE_SPACE), string_value)),
+    ))
+}
+
+rule _number_assignment {
+    prec_right(0, seq(
+        number_variable,
+        choice(repeat(WHITE_SPACE), seq(repeat1(WHITE_SPACE), number_value)),
+    ))
+}
+
+rule _edit_mode_assignment {
+    prec_right(0, seq(
+        edit_mode_variable,
+        choice(repeat(WHITE_SPACE), seq(repeat1(WHITE_SPACE), edit_mode_value)),
+    ))
+}
+
+rule _keymap_assignment {
+    prec_right(0, seq(
+        keymap_variable,
+        choice(repeat(WHITE_SPACE), seq(repeat1(WHITE_SPACE), keymap_value)),
+    ))
+}
+
+rule bool_value {
+    choice(
+        "1",
+        regexp(r"on", "i"),
+        regexp(r"off", "i"),
+        alias(token(prec(-1, ANYTHING_STARTING_NON_WHITESPACE)), ERROR),
+    )
+}
+
+rule bell_value {
+    choice(
+        regexp(r"none", "i"),
+        regexp(r"visible", "i"),
+        regexp(r"audible", "i"),
+        alias(token(prec(-1, ANYTHING_STARTING_NON_WHITESPACE)), ERROR),
+    )
+}
+
+rule string_value { ANYTHING_STARTING_NON_WHITESPACE }
+
+rule number_value {
+    choice(
+        regexp(r"[-+]?\d+"),
+        alias(token(prec(-1, ANYTHING_STARTING_NON_WHITESPACE)), ERROR),
+    )
+}
+
+rule edit_mode_value {
+    choice(
+        regexp(r"emacs", "i"),
+        regexp(r"vi", "i"),
+        alias(token(prec(-1, ANYTHING_STARTING_NON_WHITESPACE)), ERROR),
+    )
+}
+
+rule keymap_value {
+    choice(
+        regexp(r"(emacs(-standard|-meta|-ctlx)?|vi(-move|-command|-insert)?)", "i"),
+        alias(token(prec(-1, ANYTHING_STARTING_NON_WHITESPACE)), ERROR),
+    )
+}
+
+rule bool_variable {
+    choice(
+        regexp(r"bind-tty-special-chars", "i"),
+        regexp(r"blink-matching-paren", "i"),
+        regexp(r"colored-completion-prefix", "i"),
+        regexp(r"colored-stats", "i"),
+        regexp(r"completion-ignore-case", "i"),
+        regexp(r"completion-map-case", "i"),
+        regexp(r"convert-meta", "i"),
+        regexp(r"disable-completion", "i"),
+        regexp(r"echo-control-characters", "i"),
+        regexp(r"enable-active-region", "i"),
+        regexp(r"enable-bracketed-paste", "i"),
+        regexp(r"enable-keypad", "i"),
+        regexp(r"enable-meta-key", "i"),
+        regexp(r"expand-tilde", "i"),
+        regexp(r"force-meta-prefix", "i"),
+        regexp(r"history-preserve-point", "i"),
+        regexp(r"horizontal-scroll-mode", "i"),
+        regexp(r"input-meta", "i"),
+        regexp(r"mark-directories", "i"),
+        regexp(r"mark-modified-lines", "i"),
+        regexp(r"mark-symlinked-directories", "i"),
+        regexp(r"match-hidden-files", "i"),
+        regexp(r"menu-complete-display-prefix", "i"),
+        regexp(r"meta-flag", "i"),
+        regexp(r"output-meta", "i"),
+        regexp(r"page-completions", "i"),
+        regexp(r"print-completions-horizontally", "i"),
+        regexp(r"revert-all-at-newline", "i"),
+        regexp(r"search-ignore-case", "i"),
+        regexp(r"show-all-if-ambiguous", "i"),
+        regexp(r"show-all-if-unmodified", "i"),
+        regexp(r"show-mode-in-prompt", "i"),
+        regexp(r"skip-completed-text", "i"),
+        regexp(r"visible-stats", "i"),
+    )
+}
+
+rule bell_variable { regexp(r"bell\-style", "i") }
+
+rule string_variable {
+    choice(
+        regexp(r"active-region-end-color", "i"),
+        regexp(r"active-region-start-color", "i"),
+        regexp(r"comment-begin", "i"),
+        regexp(r"emacs-mode-string", "i"),
+        regexp(r"isearch-terminators", "i"),
+        regexp(r"vi-cmd-mode-string", "i"),
+        regexp(r"vi-ins-mode-string", "i"),
+    )
+}
+
+rule number_variable {
+    choice(
+        regexp(r"completion-display-width", "i"),
+        regexp(r"completion-prefix-display-length", "i"),
+        regexp(r"completion-query-items", "i"),
+        regexp(r"history-size", "i"),
+        regexp(r"keyseq-timeout", "i"),
+    )
+}
+
+rule edit_mode_variable { regexp(r"editing\-mode", "i") }
+
+rule keymap_variable { regexp(r"keymap", "i") }
+
+rule key_binding {
+    seq(
+        choice(keyname, keyseq),
+        ":",
+        repeat(WHITE_SPACE),
+        choice(function_name, macro),
+    )
+}
+
+rule function_name { regexp(r"[a-zA-Z\-]+") }
+
+rule keyseq { _double_quoted_string }
+
+rule macro { _quoted_string }
+
+rule _double_quoted_string {
+    seq("\"", repeat1(choice(regexp(r#"[^"\\]"#), escape_sequence)), "\"")
+}
+
+rule _quoted_string {
+    seq(
+        regexp(r#"["']"#),
+        repeat1(choice(regexp(r#"[^"'\\]"#), escape_sequence)),
+        regexp(r#"["']"#),
+    )
+}
+
+rule escape_sequence {
+    regexp(r#"\\([abdefnrtv'"\\]|x[0-9a-fA-F]{1,2}|[0-7]{1,3}|[CM]-)"#)
+}
+
+rule keyname {
+    seq(
+        repeat(seq(symbolic_character_name, "-")),
+        choice(symbolic_character_name, key_literal),
+    )
+}
+
+rule symbolic_character_name {
+    choice(
+        regexp(r"Control", "i"),
+        regexp(r"Meta", "i"),
+        regexp(r"Del", "i"),
+        regexp(r"Esc", "i"),
+        regexp(r"Escape", "i"),
+        regexp(r"LFD", "i"),
+        regexp(r"Newline", "i"),
+        regexp(r"Ret", "i"),
+        regexp(r"Return", "i"),
+        regexp(r"Rubout", "i"),
+        regexp(r"Space", "i"),
+        regexp(r"Spc", "i"),
+    )
+}
+
+rule key_literal { regexp(r"\S") }
