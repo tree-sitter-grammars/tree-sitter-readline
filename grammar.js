@@ -5,7 +5,7 @@ const ANYTHING_STARTING_NON_WHITESPACE = /\S[^\r\n]*/;
 const ERROR_ALIAS = ($) =>
   alias(token(prec(-1, ANYTHING_STARTING_NON_WHITESPACE)), $.ERROR);
 
-module.exports = grammar({
+export default grammar({
   name: 'readline',
 
   // Control whitespace explicitly
